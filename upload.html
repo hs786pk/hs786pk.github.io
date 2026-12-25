@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rutube to YouTube</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<div class="track" aria-hidden="true"><b>Rutube</b><i><s></s></i><b>YouTube</b></div>
+<h1>Rutube to YouTube</h1>
+<section id="login">
+<p id="hint"></p>
+<label for="user">Username</label><input type="text" id="user" autocomplete="username" autocapitalize="none">
+<label for="pass">Password</label><input type="password" id="pass" autocomplete="current-password">
+<label><input type="checkbox" id="show"> Show password</label>
+<button id="enter" class="primary wide">Log in</button>
+<p id="err" class="bad" role="alert"></p>
+<button id="reset">Forgot password? Reset</button>
+</section>
+<div id="app" hidden>
+<label for="urls">Video links</label>
+<textarea id="urls" rows="4" placeholder="One Rutube link per line"></textarea>
+<small id="count">No links yet</small>
+<label>Channel</label>
+<div class="channels" id="channels"></div>
+<label><input type="checkbox" id="kids"> Made for kids</label>
+<button id="go" class="primary wide">Upload as unlisted</button>
+<p id="msg" role="status"></p>
+<h2>Recent uploads</h2>
+<ul id="runs"></ul>
+<button id="refresh">Refresh</button>
+<details id="setup">
+<summary>Settings</summary>
+<label for="repo">Repository</label><input type="text" id="repo" value="hs786pk/rutubetoytautomator">
+<label for="token">GitHub token</label><input type="password" id="token" autocomplete="off">
+<label for="n0">Channel names</label><input type="text" id="n0"><input type="text" id="n1" aria-label="Channel 2 name"><input type="text" id="n2" aria-label="Channel 3 name">
+<small>Saved only in this browser, encrypted with your password.</small>
+<button id="save">Save settings</button> <button id="forget">Forget token</button>
+</details>
+<p><button id="logout">Log out</button></p>
+</div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
