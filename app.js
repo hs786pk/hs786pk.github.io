@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const KEYS = ['YT_REFRESH_TOKEN', 'YT_REFRESH_TOKEN_2', 'YT_REFRESH_TOKEN_3'];
 let cfg = {}, timer;
 const seen = new Set();
+const jobLinks = {};
 let vault = null, key, salt;
 try { vault = JSON.parse(localStorage.getItem('uploader-vault')); } catch (e) {}
 
@@ -40,7 +41,7 @@ function draw() {
 async function api(path, options = {}) {
   if (!cfg.token) { $('setup').open = true; throw new Error('Add your GitHub token in Settings, then save.'); }
   const url = `https://api.github.com/repos/${cfg.repo}/actions/workflows/rutube-to-youtube.yml/${path}`;
-  const res = await fetch(url, {...options, cache: 'no-store', headers: {Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json'}});
+  const res = await fetch(url, {...options, cache: 'no-cache', headers: {Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json'}});
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(`GitHub said ${res.status}: ${data.message || 'request failed'}`);
@@ -48,11 +49,19 @@ async function api(path, options = {}) {
   return res;
 }
 
+async function progressOf(run) {
+  const res = await fetch(`https://api.github.com/repos/${cfg.repo}/commits/${run.head_sha}/statuses?per_page=20`, {cache: 'no-cache', headers: {Authorization: 'Bearer ' + cfg.token}});
+  if (!res.ok) return {text: 'To see progress, give the token “Commit statuses: Read-only”.'};
+  const found = (await res.json()).find(s => s.context === 'progress/' + run.id);
+  if (!found) return {text: 'Getting ready…'};
+  return {text: found.description, value: Number((found.description.match(/(\d+)%/) || [])[1])};
+}
+
 async function load() {
   clearTimeout(timer);
   try {
     const data = await (await api('runs?per_page=5')).json();
-    $('runs').replaceChildren(...data.workflow_runs.map(run => {
+    $('runs').replaceChildren(...await Promise.all(data.workflow_runs.map(async run => {
       const li = document.createElement('li');
       const link = Object.assign(document.createElement('a'), {href: run.html_url, target: '_blank', rel: 'noopener', textContent: `#${run.run_number} ${run.display_title}`});
       const state = document.createElement('span');
@@ -62,11 +71,22 @@ async function load() {
       if (!done) state.className = 'work';
       if (!seen.has(run.id)) { li.className = 'new'; seen.add(run.id); }
       li.append(link, state);
+      if (!done) {
+        const info = await progressOf(run);
+        const bar = Object.assign(document.createElement('progress'), {max: 100});
+        if (info.value >= 0) bar.value = info.value;
+        li.append(bar, Object.assign(document.createElement('small'), {textContent: info.text}));
+        if (!jobLinks[run.id]) {
+          const res = await fetch(`https://api.github.com/repos/${cfg.repo}/actions/runs/${run.id}/jobs`, {headers: {Authorization: 'Bearer ' + cfg.token}});
+          if (res.ok) jobLinks[run.id] = (await res.json()).jobs[0]?.html_url;
+        }
+        if (jobLinks[run.id]) li.append(Object.assign(document.createElement('a'), {href: jobLinks[run.id], target: '_blank', rel: 'noopener', className: 'btn', textContent: 'Watch live log'}));
+      }
       return li;
-    }));
+    })));
     const busy = data.workflow_runs.some(r => r.status !== 'completed');
     document.body.classList.toggle('busy', busy);
-    if (busy) timer = setTimeout(load, 60000);
+    if (busy) timer = setTimeout(load, 5000);
   } catch (e) { say(e.message, 'bad'); }
 }
 
@@ -152,6 +172,52 @@ document.querySelector('.track').onclick = () => {
 // Log out after 5 minutes without activity
 let last = Date.now();
 ['pointerdown', 'keydown', 'input'].forEach(e => addEventListener(e, () => { last = Date.now(); }));
-const lock = () => { if (!$('app').hidden && Date.now() - last > 300000) location.reload(); };
+const lock = () => { if (!$('app').hidden && Date.now() - last > 300000 && (document.hidden || !document.body.classList.contains('busy'))) location.reload(); };
 setInterval(lock, 15000);
 addEventListener('visibilitychange', lock);
+
+// Title and thumbnail preview for the first 3 links
+const previews = new Map();
+let typing, drawing = 0;
+
+async function card(id) {
+  const box = document.createElement('figure');
+  try {
+    const res = await fetch(`https://rutube.ru/api/video/${id}/?format=json`, {credentials: 'omit'});
+    const video = await res.json();
+    if (!res.ok || !video.thumbnail_url) throw new Error('No details');
+    const src = video.thumbnail_url.replace(/^http:/, 'https:');
+    const button = Object.assign(document.createElement('button'), {type: 'button', textContent: 'Download thumbnail'});
+    button.onclick = async () => {
+      try {
+        const file = await fetch(src, {credentials: 'omit'});
+        if (!file.ok) throw new Error('Failed');
+        const href = URL.createObjectURL(await file.blob());
+        Object.assign(document.createElement('a'), {href, download: id + '.jpg'}).click();
+        setTimeout(() => URL.revokeObjectURL(href), 10000);
+      } catch (e) {
+        button.replaceWith(Object.assign(document.createElement('a'), {href: src, target: '_blank', rel: 'noopener', className: 'btn', textContent: 'Open image, then save it'}));
+      }
+    };
+    box.append(Object.assign(document.createElement('img'), {src, alt: ''}), Object.assign(document.createElement('figcaption'), {textContent: video.title}), button);
+  } catch (e) {
+    // Rutube blocked the details request, so show its own player instead
+    box.append(Object.assign(document.createElement('iframe'), {src: 'https://rutube.ru/play/embed/' + id, title: 'Video preview', loading: 'lazy'}),
+      Object.assign(document.createElement('small'), {textContent: 'Thumbnail download isn’t available for this link.'}));
+  }
+  return box;
+}
+
+async function preview() {
+  const turn = ++drawing;
+  const ids = [...new Set([...$('urls').value.matchAll(/https:\/\/rutube\.ru\/(?:video|shorts)\/([0-9a-f]{32})/g)].map(m => m[1]))].slice(0, 3);
+  const cards = await Promise.all(ids.map(id => previews.get(id) || previews.set(id, card(id)).get(id)));
+  if (turn === drawing) $('preview').replaceChildren(...cards);
+}
+
+const countLinks = $('urls').oninput;
+$('urls').oninput = () => {
+  countLinks();
+  clearTimeout(typing);
+  typing = setTimeout(preview, 600);
+};

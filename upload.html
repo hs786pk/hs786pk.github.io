@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com https://rutube.ru https://*.rutubelist.ru; img-src https://*.rutubelist.ru https://*.rutube.ru; frame-src https://rutube.ru; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rutube to YouTube</title>
@@ -24,6 +24,7 @@
 <div id="app" hidden>
 <label for="urls">Video links</label>
 <textarea id="urls" rows="4" placeholder="One Rutube link per line"></textarea>
+<div id="preview"></div>
 <small id="count">No links yet</small>
 <label>Channel</label>
 <div class="channels" id="channels"></div>
